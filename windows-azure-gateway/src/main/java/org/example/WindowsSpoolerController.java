@@ -11,7 +11,7 @@ public class WindowsSpoolerController {
     @Autowired
     private WindowsSpoolerService spoolerService;
 
-    @GetMapping("/jobs")
+    @GetMapping(value = "/jobs", produces = "application/json")
     public ResponseEntity<?> getAllPrintJobs() {
         String result = spoolerService.getAllPrintJobs();
         return ResponseEntity.ok(result);

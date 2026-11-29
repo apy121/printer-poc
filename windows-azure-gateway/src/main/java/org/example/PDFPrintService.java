@@ -4,6 +4,7 @@ import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.rendering.PDFRenderer;
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Autowired;
 import javax.print.PrintService;
 import javax.print.PrintServiceLookup;
 import java.awt.*;
@@ -13,14 +14,55 @@ import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
-import java.io.BufferedReader;
-import java.io.InputStreamReader;
+import java.io.IOException;
+import java.util.function.Supplier;
 
 @Service
 public class PDFPrintService {
+    private final Supplier<PrinterJob> printerJobs;
+    private final Supplier<PrintService[]> printers;
+
+    private final CommandRunner commands;
+
+    @Autowired
+    public PDFPrintService(CommandRunner commands) {
+        this(PrinterJob::getPrinterJob, () -> PrintServiceLookup.lookupPrintServices(null, null), commands);
+    }
+
+    PDFPrintService(Supplier<PrinterJob> printerJobs, Supplier<PrintService[]> printers) {
+        this(printerJobs, printers, new CommandRunner());
+    }
+
+    private PDFPrintService(Supplier<PrinterJob> printerJobs, Supplier<PrintService[]> printers, CommandRunner commands) {
+        this.commands = commands;
+        this.printerJobs = printerJobs;
+        this.printers = printers;
+    }
+
+    static class PrinterNotFoundException extends IllegalArgumentException {
+        PrinterNotFoundException(String printerName) {
+            super("Printer not found: " + printerName);
+        }
+    }
+
+    private PDDocument loadDocument(InputStream stream) {
+        try {
+            return PDDocument.load(stream);
+        } catch (IOException e) {
+            throw new IllegalArgumentException("Unable to read PDF; send a valid, unencrypted PDF", e);
+        }
+    }
 
 
     public void printPDFToPrinter(byte[] fileData, String printerName) {
+        printPDFToPrinter(fileData, printerName, PrintMode.AUTO);
+    }
+
+    public void printPDFToPrinter(byte[] fileData, String printerName, PrintMode printMode) {
+        printPDFToPrinter(fileData, printerName, printMode, null);
+    }
+
+    public void printPDFToPrinter(byte[] fileData, String printerName, PrintMode printMode, String jobId) {
         long startTime = System.currentTimeMillis();
 
         System.out.println("==================================================");
@@ -48,7 +90,7 @@ public class PDFPrintService {
             long pdfLoadStart = System.currentTimeMillis();
 
             try (InputStream pdfStream = new ByteArrayInputStream(fileData);
-                 PDDocument document = PDDocument.load(pdfStream)) {
+                 PDDocument document = loadDocument(pdfStream)) {
 
                 long pdfLoadEnd = System.currentTimeMillis();
 
@@ -61,6 +103,9 @@ public class PDFPrintService {
                 int numberOfPages = document.getNumberOfPages();
 
                 System.out.println("PDF page count    : " + numberOfPages);
+                if (numberOfPages == 0) {
+                    throw new IllegalArgumentException("PDF contains no pages");
+                }
 
                 // -----------------------------------------------------
                 // 3. Log PDF page dimensions
@@ -114,7 +159,7 @@ public class PDFPrintService {
                 long printerSearchStart = System.currentTimeMillis();
 
                 PrintService[] services =
-                        PrintServiceLookup.lookupPrintServices(null, null);
+                        printers.get();
 
                 long printerSearchEnd = System.currentTimeMillis();
 
@@ -144,9 +189,7 @@ public class PDFPrintService {
                 }
 
                 if (selectedPrinter == null) {
-                    throw new IllegalArgumentException(
-                            "Printer not found: " + printerName
-                    );
+                    throw new PrinterNotFoundException(printerName);
                 }
 
                 System.out.println(
@@ -166,7 +209,7 @@ public class PDFPrintService {
                 // -----------------------------------------------------
                 // 6. Create PrinterJob
                 // -----------------------------------------------------
-                PrinterJob job = PrinterJob.getPrinterJob();
+                PrinterJob job = printerJobs.get();
 
                 System.out.println(
                         "PrinterJob created     : "
@@ -174,6 +217,9 @@ public class PDFPrintService {
                 );
 
                 job.setPrintService(selectedPrinter);
+                if (jobId != null) {
+                    job.setJobName("gateway-" + jobId);
+                }
 
                 System.out.println(
                         "PrintService assigned successfully"
@@ -188,7 +234,7 @@ public class PDFPrintService {
 
                 System.out.println("");
                 System.out.println("==================================================");
-                System.out.println("ZEBRA DRIVER DEFAULT PAGE FORMAT");
+                System.out.println("PRINTER DEFAULT PAGE FORMAT");
                 System.out.println("==================================================");
 
                 logPageFormat(
@@ -196,123 +242,15 @@ public class PDFPrintService {
                         driverDefaultPageFormat
                 );
 
-                // -----------------------------------------------------
-                // 8. Create our 3 x 2 inch label
-                // -----------------------------------------------------
-                //
-                // 3 inches = 216 points
-                // 2 inches = 144 points
-                //
-                double labelWidth = 3.0 * 72.0;
-                double labelHeight = 2.0 * 72.0;
-
-                System.out.println("");
-                System.out.println("==================================================");
-                System.out.println("CUSTOM ZEBRA LABEL CONFIGURATION");
-                System.out.println("==================================================");
-
-                System.out.println(
-                        "Label width          : "
-                                + labelWidth
-                                + " points"
-                );
-
-                System.out.println(
-                        "Label height         : "
-                                + labelHeight
-                                + " points"
-                );
-
-                System.out.println(
-                        "Label width          : "
-                                + (labelWidth / 72.0)
-                                + " inches"
-                );
-
-                System.out.println(
-                        "Label height         : "
-                                + (labelHeight / 72.0)
-                                + " inches"
-                );
-
-                // -----------------------------------------------------
-                // 9. Create Paper
-                // -----------------------------------------------------
-                Paper paper = new Paper();
-
-                paper.setSize(
-                        labelWidth,
-                        labelHeight
-                );
-
-                paper.setImageableArea(
-                        0,
-                        0,
-                        labelWidth,
-                        labelHeight
-                );
-
-                // -----------------------------------------------------
-                // 10. Create PageFormat
-                // -----------------------------------------------------
-                PageFormat pageFormat = new PageFormat();
-
-                pageFormat.setPaper(paper);
-
-                pageFormat.setOrientation(
-                        PageFormat.PORTRAIT
-                );
-
-                System.out.println("");
-                System.out.println(
-                        "CUSTOM PAGE FORMAT"
-                );
-
-                logPageFormat(
-                        "CUSTOM 3x2",
-                        pageFormat
-                );
-
-                // -----------------------------------------------------
-                // 11. Validate our custom PageFormat
-                // -----------------------------------------------------
-                System.out.println("");
-                System.out.println(
-                        "PageFormat validation"
-                );
-
-                System.out.println(
-                        "Page width           : "
-                                + pageFormat.getWidth()
-                );
-
-                System.out.println(
-                        "Page height          : "
-                                + pageFormat.getHeight()
-                );
-
-                System.out.println(
-                        "Imageable width      : "
-                                + pageFormat.getImageableWidth()
-                );
-
-                System.out.println(
-                        "Imageable height     : "
-                                + pageFormat.getImageableHeight()
-                );
-
-                if (pageFormat.getImageableWidth() <= 0) {
-                    throw new IllegalStateException(
-                            "Imageable width is invalid: "
-                                    + pageFormat.getImageableWidth()
-                    );
-                }
-
-                if (pageFormat.getImageableHeight() <= 0) {
-                    throw new IllegalStateException(
-                            "Imageable height is invalid: "
-                                    + pageFormat.getImageableHeight()
-                    );
+                // Select independently for each page, including mixed-size PDFs.
+                PdfPrintLayout[] layouts = new PdfPrintLayout[numberOfPages];
+                for (int i = 0; i < numberOfPages; i++) {
+                    layouts[i] = PdfPrintLayout.forPage(document.getPage(i), driverDefaultPageFormat, printMode)
+                            .validatedBy(job);
+                    System.out.println("PDF Page " + (i + 1) + " print mode: "
+                            + (layouts[i].isLabel() ? "LABEL_3X2" : "STANDARD")
+                            + ", render DPI: " + layouts[i].getDpi());
+                    logPageFormat("PAGE " + (i + 1), layouts[i].getPageFormat());
                 }
 
                 // -----------------------------------------------------
@@ -349,7 +287,7 @@ public class PDFPrintService {
                                             + numberOfPages
                             );
 
-                            if (page >= numberOfPages) {
+                            if (page < 0 || page >= numberOfPages) {
 
                                 System.out.println(
                                         "NO_SUCH_PAGE returned"
@@ -358,12 +296,13 @@ public class PDFPrintService {
                                 return Printable.NO_SUCH_PAGE;
                             }
 
+                            Graphics2D drawing = null;
                             try {
 
                                 // -------------------------------------
-                                // Render at Zebra's actual resolution
+                                // Use label or standard rendering resolution.
                                 // -------------------------------------
-                                final int dpi = 203;
+                                final int dpi = layouts[page].getDpi();
 
                                 System.out.println(
                                         "Rendering PDF page at : "
@@ -456,7 +395,8 @@ public class PDFPrintService {
                                 }
 
                                 Graphics2D g2d =
-                                        (Graphics2D) g;
+                                        (Graphics2D) g.create();
+                                drawing = g2d;
 
                                 // -------------------------------------
                                 // Calculate scaling
@@ -576,25 +516,38 @@ public class PDFPrintService {
                                                 + (page + 1),
                                         e
                                 );
+                            } finally {
+                                if (drawing != null) {
+                                    drawing.dispose();
+                                }
                             }
                         };
 
-                // -----------------------------------------------------
-                // 14. Assign Printable + PageFormat
-                // -----------------------------------------------------
-                System.out.println("");
-                System.out.println(
-                        "Setting Printable + custom PageFormat"
-                );
+                // Pageable lets each PDF page use its own print layout.
+                job.setPageable(new Pageable() {
+                    @Override
+                    public int getNumberOfPages() {
+                        return numberOfPages;
+                    }
 
-                job.setPrintable(
-                        printable,
-                        pageFormat
-                );
+                    @Override
+                    public PageFormat getPageFormat(int pageIndex) {
+                        checkPageIndex(pageIndex);
+                        return layouts[pageIndex].getPageFormat();
+                    }
 
-                System.out.println(
-                        "Printable configured successfully"
-                );
+                    @Override
+                    public Printable getPrintable(int pageIndex) {
+                        checkPageIndex(pageIndex);
+                        return printable;
+                    }
+
+                    private void checkPageIndex(int pageIndex) {
+                        if (pageIndex < 0 || pageIndex >= numberOfPages) {
+                            throw new IndexOutOfBoundsException("Invalid page index: " + pageIndex);
+                        }
+                    }
+                });
 
                 // -----------------------------------------------------
                 // 15. Print
@@ -803,32 +756,6 @@ public class PDFPrintService {
         }
     }
 
-    public String getPrintJobStatusFromCUPS(String jobId) {
-        try {
-            ProcessBuilder pb = new ProcessBuilder("curl", "http://localhost:9191/jobs/" + jobId);
-            Process process = pb.start();
-
-            BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()));
-            StringBuilder output = new StringBuilder();
-            String line;
-
-            while ((line = reader.readLine()) != null) {
-                output.append(line).append("\n");
-            }
-
-            int exitCode = process.waitFor();
-            if (exitCode == 0) {
-                return output.toString();
-            } else {
-                return "Failed to fetch job status. Exit code: " + exitCode;
-            }
-
-        } catch (Exception e) {
-            e.printStackTrace();
-            return "Error while getting job status: " + e.getMessage();
-        }
-    }
-
     public List<String> getAllPrinters() {
         List<String> printers = new ArrayList<>();
         PrintService[] services = PrintServiceLookup.lookupPrintServices(null, null);
@@ -839,27 +766,9 @@ public class PDFPrintService {
     }
 
     public String getDetailedPrintersInfo() {
-        try {
-            ProcessBuilder builder = new ProcessBuilder(
-                    "powershell.exe",
-                    "-Command",
-                    "Get-Printer | Select-Object Name,ShareName,Location,DriverName,PortName,Comment,PrinterStatus | ConvertTo-Json"
-            );
-            builder.redirectErrorStream(true);
-            Process process = builder.start();
-
-            BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()));
-            StringBuilder result = new StringBuilder();
-            String line;
-            while ((line = reader.readLine()) != null) {
-                result.append(line);
-            }
-
-            process.waitFor();
-            return result.toString();
-        } catch (Exception e) {
-            e.printStackTrace();
-            return "Failed to get printer details: " + e.getMessage();
-        }
+        return commands.run("powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
+                "$ErrorActionPreference = 'Stop'; [Console]::OutputEncoding = [System.Text.Encoding]::UTF8; "
+                        + "ConvertTo-Json -InputObject @(Get-Printer | Select-Object "
+                        + "Name,ShareName,Location,DriverName,PortName,Comment,PrinterStatus)");
     }
 }

@@ -1,10 +1,9 @@
 package org.example;
 
-import java.util.Arrays;
-
 public class PrintRequest {
     private byte[] fileData;
     private String printerName;
+    private PrintMode printMode = PrintMode.AUTO;
 
     // Default constructor
     public PrintRequest() {}
@@ -29,6 +28,14 @@ public class PrintRequest {
 
     public void setPrinterName(String printerName) {
         this.printerName = printerName;
+    }
+
+    public PrintMode getPrintMode() {
+        return printMode;
+    }
+
+    public void setPrintMode(PrintMode printMode) {
+        this.printMode = printMode == null ? PrintMode.AUTO : printMode;
     }
 }
 
