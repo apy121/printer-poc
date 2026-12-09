@@ -43,28 +43,11 @@ mvn clean verify
 java -jar target/printer-poc.jar
 ```
 
-## Job status and Windows diagnostics
+## Windows diagnostics
 
-A print response keeps its existing text body and adds these headers (including
-when a submission fails after basic request validation):
-
-```text
-X-Print-Job-Id: <gateway UUID>
-Location: /api/v1/print/job/status/<gateway UUID>
-```
-
-`GET /api/v1/print/job/status/{jobId}` now reads the gateway's local submission
-history; no service on port 9191 or curl executable is required. It returns JSON
-with `jobId`, `printerName`, `printMode`, `status`, `createdAt`, `updatedAt`, and
-`error`. Status is `SUBMITTING`, `SUBMITTED` (accepted by the Java print driver),
-or `FAILED`. These states do not confirm physical completion. The Windows driver
-job name is `gateway-<jobId>`, allowing correlation with `DocumentName` from
-`GET /api/v1/spooler/jobs` while the native job remains in the queue.
-
-History is in memory, expires 24 hours after submission finishes, and retains up
-to 1,000 entries. A restart clears it; the oldest completed entries may be evicted
-earlier at capacity. Unknown/expired IDs return HTTP 404. Active submissions are
-never evicted; new submissions return HTTP 503 if all 1,000 slots are active.
+Print requests return the submission result directly. The gateway does not retain
+job history or expose a job-status API. Successful submission means the driver
+accepted the job, not that physical printing has completed.
 
 `GET /api/v1/spooler/jobs` and `GET /api/v1/print/printers/detailed` return JSON
 arrays, including `[]` when empty. PowerShell commands run without an interactive

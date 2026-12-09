@@ -17,17 +17,15 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class PrintPipelineTest {
     @Test
-    void returnsQueryableGatewayJobIdAndAssignsItToTheDriverJob() throws Exception {
+    void submitsWithoutTrackingHeaders() throws Exception {
         RecordingPrinterJob job = new RecordingPrinterJob();
-        PrintJobRegistry jobs = new PrintJobRegistry();
-        PrintController controller = new PrintController(service(job), jobs);
+        PrintController controller = new PrintController(service(job));
         var response = controller.printJob(new PrintRequest(pdf(PDRectangle.A4), "Office"));
-        String id = response.getHeaders().getFirst("X-Print-Job-Id");
-        assertNotNull(id);
-        assertEquals("gateway-" + id, job.name);
-        assertEquals("/api/v1/print/job/status/" + id, response.getHeaders().getFirst("Location"));
-        assertEquals(PrintJobRegistry.Status.SUBMITTED, jobs.get(id).status());
-        assertEquals(jobs.get(id), controller.getPrintJobStatus(id).getBody());
+        assertEquals(200, response.getStatusCode().value());
+        assertEquals("Print job submitted successfully.", response.getBody());
+        assertTrue(job.submitted);
+        assertFalse(response.getHeaders().containsKey("X-Print-Job-Id"));
+        assertFalse(response.getHeaders().containsKey("Location"));
     }
 
     @Test
@@ -35,7 +33,7 @@ class PrintPipelineTest {
         RecordingPrinterJob job = new RecordingPrinterJob() {
             @Override public PageFormat validatePage(PageFormat page) { return new PageFormat(); }
         };
-        var response = new PrintController(service(job), new PrintJobRegistry()).printJob(
+        var response = new PrintController(service(job)).printJob(
                 new PrintRequest(pdf(new PDRectangle(216, 144)), "Office"));
         assertEquals(400, response.getStatusCode().value());
         assertFalse(job.submitted);
@@ -76,7 +74,7 @@ class PrintPipelineTest {
             RecordingPrinterJob job = new RecordingPrinterJob();
             PrintRequest request = new PrintRequest(pdf(new PDRectangle(216, 144), PDRectangle.A4), "Office");
             request.setPrintMode(mode);
-            assertEquals(200, new PrintController(service(job), new PrintJobRegistry()).printJob(request).getStatusCode().value());
+            assertEquals(200, new PrintController(service(job)).printJob(request).getStatusCode().value());
             assertEquals(mode == PrintMode.STANDARD ? 792 : 216, job.pages.getPageFormat(0).getWidth());
             assertEquals(mode == PrintMode.STANDARD ? 612 : 216, job.pages.getPageFormat(1).getWidth());
         }
@@ -84,7 +82,7 @@ class PrintPipelineTest {
 
     @Test
     void invalidInputReturns400AndMissingPrinterReturns404() throws Exception {
-        PrintController controller = new PrintController(service(new RecordingPrinterJob()), new PrintJobRegistry());
+        PrintController controller = new PrintController(service(new RecordingPrinterJob()));
         assertEquals(400, controller.printJob(new PrintRequest(new byte[]{1, 2, 3}, "Office")).getStatusCode().value());
         assertEquals(400, controller.printJob(new PrintRequest(new byte[]{1}, "  ")).getStatusCode().value());
         assertEquals(400, controller.printJob(new PrintRequest(pdf(), "Office")).getStatusCode().value());
@@ -98,7 +96,7 @@ class PrintPipelineTest {
                 throw new PrinterException("Spooler unavailable");
             }
         };
-        assertEquals(500, new PrintController(service(job), new PrintJobRegistry()).printJob(
+        assertEquals(500, new PrintController(service(job)).printJob(
                 new PrintRequest(pdf(PDRectangle.A4), "Office")).getStatusCode().value());
     }
 

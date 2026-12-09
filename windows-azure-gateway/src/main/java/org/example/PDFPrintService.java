@@ -59,10 +59,6 @@ public class PDFPrintService {
     }
 
     public void printPDFToPrinter(byte[] fileData, String printerName, PrintMode printMode) {
-        printPDFToPrinter(fileData, printerName, printMode, null);
-    }
-
-    public void printPDFToPrinter(byte[] fileData, String printerName, PrintMode printMode, String jobId) {
         long startTime = System.currentTimeMillis();
 
         System.out.println("==================================================");
@@ -217,9 +213,6 @@ public class PDFPrintService {
                 );
 
                 job.setPrintService(selectedPrinter);
-                if (jobId != null) {
-                    job.setJobName("gateway-" + jobId);
-                }
 
                 System.out.println(
                         "PrintService assigned successfully"
