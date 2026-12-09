@@ -10,7 +10,7 @@ no new request fields are required.
 Optional `printMode` in the JSON body accepts `AUTO`, `LABEL_3X2`, or `STANDARD`.
 Omitting it (or sending `null`) defaults to `AUTO`, using the per-page detection
 below. `LABEL_3X2` forces the label settings for every page; `STANDARD` forces the
-earlier default-page settings for every page. Invalid mode values return HTTP 400.
+standard settings for every page, with orientation selected from the PDF. Invalid mode values return HTTP 400.
 Mode values must be their exact string names; numeric enum indexes are rejected.
 Unreadable/password-protected PDFs and blank printer names return HTTP 400. An unknown
 printer returns HTTP 404, and print submission failures return HTTP 500.
@@ -18,13 +18,17 @@ printer returns HTTP 404, and print submission failures return HTTP 500.
 | PDF page | Printing behavior |
 | --- | --- |
 | Visible page size 3 × 2 inches | August 18 label behavior: 216 × 144-point paper, zero requested margins, portrait PageFormat, rendered at 203 DPI |
-| All other page sizes | Earlier standard behavior: Java print job's default page format and printable margins, rendered at 300 DPI |
+| All other page sizes | Driver default paper size and margins, with portrait/landscape selected from the visible PDF page, rendered at 300 DPI |
 
 Selection is per page, so a mixed-size PDF can use both modes. Detection uses the
 CropBox, PDF rotation, and UserUnit, with a one-point dimension tolerance. A
 2 × 3-inch page rotated 90° or 270° is recognized as a 3 × 2-inch label. An
 unrotated 2 × 3-inch page uses standard mode. Label artwork on an A4 page also
 uses standard mode; detection uses the visible page dimensions, not its contents.
+Standard pages select orientation after accounting for CropBox and PDF rotation, including
+in `STANDARD` mode. Square pages retain the driver default orientation. Paper size and
+physical margins remain driver configured; configure A4 paper for A4 documents. The PDF
+content is not rotated or rewritten.
 Only PDFs are supported by this endpoint.
 
 Both modes preserve aspect ratio and keep the August 18 diagnostics and error

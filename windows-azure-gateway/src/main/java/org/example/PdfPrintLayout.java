@@ -26,9 +26,6 @@ final class PdfPrintLayout {
     }
 
     static PdfPrintLayout forPage(PDPage page, PageFormat defaultPageFormat, PrintMode printMode) {
-        if (printMode == PrintMode.STANDARD) {
-            return new PdfPrintLayout(defaultPageFormat, false);
-        }
         // PDFRenderer uses CropBox and rotation; match the dimensions it renders.
         double width = page.getCropBox().getWidth() * page.getUserUnit();
         double height = page.getCropBox().getHeight() * page.getUserUnit();
@@ -40,10 +37,14 @@ final class PdfPrintLayout {
         }
 
         boolean label = printMode == PrintMode.LABEL_3X2
-                || (Math.abs(width - LABEL_WIDTH) <= SIZE_TOLERANCE
+                || (printMode != PrintMode.STANDARD && Math.abs(width - LABEL_WIDTH) <= SIZE_TOLERANCE
                 && Math.abs(height - LABEL_HEIGHT) <= SIZE_TOLERANCE);
         if (!label) {
-            return new PdfPrintLayout(defaultPageFormat, false);
+            PageFormat format = (PageFormat) defaultPageFormat.clone();
+            if (width != height) {
+                format.setOrientation(width > height ? PageFormat.LANDSCAPE : PageFormat.PORTRAIT);
+            }
+            return new PdfPrintLayout(format, false);
         }
 
         Paper paper = new Paper();

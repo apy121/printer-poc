@@ -77,9 +77,8 @@ class PrintPipelineTest {
             PrintRequest request = new PrintRequest(pdf(new PDRectangle(216, 144), PDRectangle.A4), "Office");
             request.setPrintMode(mode);
             assertEquals(200, new PrintController(service(job), new PrintJobRegistry()).printJob(request).getStatusCode().value());
-            double expectedWidth = mode == PrintMode.STANDARD ? 612 : 216;
-            assertEquals(expectedWidth, job.pages.getPageFormat(0).getWidth());
-            assertEquals(expectedWidth, job.pages.getPageFormat(1).getWidth());
+            assertEquals(mode == PrintMode.STANDARD ? 792 : 216, job.pages.getPageFormat(0).getWidth());
+            assertEquals(mode == PrintMode.STANDARD ? 612 : 216, job.pages.getPageFormat(1).getWidth());
         }
     }
 

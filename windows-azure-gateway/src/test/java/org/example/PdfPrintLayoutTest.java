@@ -112,6 +112,29 @@ class PdfPrintLayoutTest {
         assertEquals(PageFormat.PORTRAIT, driverDefault.getOrientation());
     }
 
+    @Test
+    void standardPagesFollowVisibleOrientationInBothModes() {
+        for (PrintMode mode : new PrintMode[]{PrintMode.AUTO, PrintMode.STANDARD}) {
+            for (int rotation : new int[]{0, 90, 180, 270}) {
+                PDPage page = new PDPage(new PDRectangle(841.9f, 595.3f));
+                page.setRotation(rotation);
+                PageFormat format = PdfPrintLayout.forPage(page, driverDefault, mode).getPageFormat();
+                assertEquals(rotation % 180 == 0 ? PageFormat.LANDSCAPE : PageFormat.PORTRAIT,
+                        format.getOrientation());
+                assertEquals(612, format.getPaper().getWidth());
+                assertEquals(792, format.getPaper().getHeight());
+            }
+            PageFormat landscapeDefault = (PageFormat) driverDefault.clone();
+            landscapeDefault.setOrientation(PageFormat.LANDSCAPE);
+            assertEquals(PageFormat.PORTRAIT, PdfPrintLayout.forPage(new PDPage(PDRectangle.A4),
+                    landscapeDefault, mode).getPageFormat().getOrientation());
+            PDPage cropped = new PDPage(PDRectangle.A4);
+            cropped.setCropBox(new PDRectangle(500, 300));
+            assertEquals(PageFormat.LANDSCAPE,
+                    PdfPrintLayout.forPage(cropped, driverDefault, mode).getPageFormat().getOrientation());
+        }
+    }
+
     private PdfPrintLayout layout(float width, float height) {
         return PdfPrintLayout.forPage(new PDPage(new PDRectangle(width, height)), driverDefault);
     }
@@ -122,7 +145,7 @@ class PdfPrintLayoutTest {
         paper.setImageableArea(18, 24, 576, 744);
         PageFormat format = new PageFormat();
         format.setPaper(paper);
-        format.setOrientation(PageFormat.LANDSCAPE);
+        format.setOrientation(PageFormat.PORTRAIT);
         return format;
     }
 }
