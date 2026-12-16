@@ -3,6 +3,8 @@ package org.example;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.rendering.PDFRenderer;
+import org.apache.pdfbox.printing.PDFPrintable;
+import org.apache.pdfbox.printing.Scaling;
 import org.springframework.stereotype.Service;
 import org.springframework.beans.factory.annotation.Autowired;
 import javax.print.PrintService;
@@ -242,7 +244,8 @@ public class PDFPrintService {
                             .validatedBy(job);
                     System.out.println("PDF Page " + (i + 1) + " print mode: "
                             + (layouts[i].isLabel() ? "LABEL_3X2" : "STANDARD")
-                            + ", render DPI: " + layouts[i].getDpi());
+                            + (layouts[i].isLabel() ? ", render DPI: " + layouts[i].getDpi()
+                            : ", vector printing (rasterization disabled)"));
                     logPageFormat("PAGE " + (i + 1), layouts[i].getPageFormat());
                 }
 
@@ -255,6 +258,10 @@ public class PDFPrintService {
                 // -----------------------------------------------------
                 // 13. Printable
                 // -----------------------------------------------------
+                // DPI zero disables PDFPrintable's intermediate bitmap. Keep the existing
+                // fit-to-printable-area scaling and top-left placement for standard pages.
+                PDFPrintable standardPrintable = new PDFPrintable(
+                        document, Scaling.SCALE_TO_FIT, false, 0, false);
                 Printable printable =
                         (Graphics g, PageFormat pf, int page) -> {
 
@@ -287,6 +294,15 @@ public class PDFPrintService {
                                 );
 
                                 return Printable.NO_SUCH_PAGE;
+                            }
+
+                            if (!layouts[page].isLabel()) {
+                                Graphics standardGraphics = g.create();
+                                try {
+                                    return standardPrintable.print(standardGraphics, pf, page);
+                                } finally {
+                                    standardGraphics.dispose();
+                                }
                             }
 
                             Graphics2D drawing = null;

@@ -2,6 +2,8 @@ package org.example;
 
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
+import org.apache.pdfbox.pdmodel.PDPageContentStream;
+import java.awt.Color;
 import org.apache.pdfbox.pdmodel.common.PDRectangle;
 import org.junit.jupiter.api.Test;
 
@@ -58,14 +60,16 @@ class PrintPipelineTest {
     void mixedPdfUsesBothLayoutsAndLeavesDriverGraphicsUnchanged() throws Exception {
         RecordingPrinterJob job = new RecordingPrinterJob();
         PDFPrintService service = service(job);
-        service.printPDFToPrinter(pdf(PDRectangle.A4, new PDRectangle(216, 144)), "Office");
+        service.printPDFToPrinter(pdf(PDRectangle.A4, new PDRectangle(216, 144),
+                new PDRectangle(841.9f, 595.3f)), "Office");
         assertTrue(job.submitted);
-        assertEquals(2, job.pages.getNumberOfPages());
+        assertEquals(3, job.pages.getNumberOfPages());
+        assertEquals(PageFormat.LANDSCAPE, job.pages.getPageFormat(2).getOrientation());
         assertEquals(612, job.pages.getPageFormat(0).getWidth());
         assertEquals(216, job.pages.getPageFormat(1).getWidth());
         assertEquals(144, job.pages.getPageFormat(1).getHeight());
         assertThrows(IndexOutOfBoundsException.class, () -> job.pages.getPageFormat(-1));
-        assertThrows(IndexOutOfBoundsException.class, () -> job.pages.getPrintable(2));
+        assertThrows(IndexOutOfBoundsException.class, () -> job.pages.getPrintable(3));
     }
 
     @Test
@@ -113,7 +117,13 @@ class PrintPipelineTest {
     private static byte[] pdf(PDRectangle... sizes) throws Exception {
         try (PDDocument document = new PDDocument(); ByteArrayOutputStream output = new ByteArrayOutputStream()) {
             for (PDRectangle size : sizes) {
-                document.addPage(new PDPage(size));
+                PDPage page = new PDPage(size);
+                document.addPage(page);
+                try (PDPageContentStream content = new PDPageContentStream(document, page)) {
+                    content.setNonStrokingColor(Color.BLACK);
+                    content.addRect(30, 30, 40, 40);
+                    content.fill();
+                }
             }
             document.save(output);
             return output.toByteArray();
@@ -127,7 +137,10 @@ class PrintPipelineTest {
 
         @Override public void print() throws PrinterException {
             for (int i = 0; i < pages.getNumberOfPages(); i++) {
-                Graphics2D graphics = new BufferedImage(800, 800, BufferedImage.TYPE_INT_RGB).createGraphics();
+                BufferedImage canvas = new BufferedImage(900, 900, BufferedImage.TYPE_INT_RGB);
+                Graphics2D graphics = canvas.createGraphics();
+                graphics.setColor(Color.WHITE);
+                graphics.fillRect(0, 0, canvas.getWidth(), canvas.getHeight());
                 try {
                     graphics.translate(3, 5);
                     AffineTransform original = graphics.getTransform();
@@ -137,6 +150,16 @@ class PrintPipelineTest {
                         assertEquals(Printable.PAGE_EXISTS, printable.print(graphics, pages.getPageFormat(i), i));
                         assertEquals(original, graphics.getTransform());
                     }
+                    boolean hasInk = false;
+                    for (int y = 0; y < canvas.getHeight() && !hasInk; y++) {
+                        for (int x = 0; x < canvas.getWidth(); x++) {
+                            if (canvas.getRGB(x, y) != Color.WHITE.getRGB()) {
+                                hasInk = true;
+                                break;
+                            }
+                        }
+                    }
+                    assertTrue(hasInk, "PDF artwork must reach the print graphics");
                     assertEquals(Printable.NO_SUCH_PAGE, printable.print(graphics, pages.getPageFormat(i), -1));
                 } finally {
                     graphics.dispose();

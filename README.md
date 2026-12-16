@@ -18,7 +18,7 @@ printer returns HTTP 404, and print submission failures return HTTP 500.
 | PDF page | Printing behavior |
 | --- | --- |
 | Visible page size 3 × 2 inches | August 18 label behavior: 216 × 144-point paper, zero requested margins, portrait PageFormat, rendered at 203 DPI |
-| All other page sizes | Driver default paper size and margins, with portrait/landscape selected from the visible PDF page, rendered at 300 DPI |
+| All other page sizes | Driver default paper size and margins, with portrait/landscape selected from the visible PDF page, printed using PDFPrintable with rasterization disabled (DPI 0) |
 
 Selection is per page, so a mixed-size PDF can use both modes. Detection uses the
 CropBox, PDF rotation, and UserUnit, with a one-point dimension tolerance. A
@@ -30,6 +30,11 @@ in `STANDARD` mode. Square pages retain the driver default orientation. Paper si
 physical margins remain driver configured; configure A4 paper for A4 documents. The PDF
 content is not rotated or rewritten.
 Only PDFs are supported by this endpoint.
+
+Standard pages send PDF text and vector graphics through the Java printing pipeline
+without first converting the whole page into a bitmap. Embedded images retain their
+source quality; final output still depends on the printer driver and hardware. Labels
+continue to use the existing 203-DPI bitmap rendering.
 
 Both modes preserve aspect ratio and keep the August 18 diagnostics and error
 propagation. The requested page format is validated against the selected driver. Unsupported
