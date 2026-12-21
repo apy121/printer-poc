@@ -35,13 +35,12 @@ class PdfPrintLayoutTest {
             PdfPrintLayout layout = PdfPrintLayout.forPage(new PDPage(size), driverDefault);
             assertFalse(layout.isLabel());
             assertEquals(300, layout.getDpi());
-            assertEquals(driverDefault.getWidth(), layout.getPageFormat().getWidth());
-            assertEquals(driverDefault.getHeight(), layout.getPageFormat().getHeight());
-            assertEquals(driverDefault.getImageableX(), layout.getPageFormat().getImageableX());
-            assertEquals(driverDefault.getImageableY(), layout.getPageFormat().getImageableY());
-            assertEquals(driverDefault.getImageableWidth(), layout.getPageFormat().getImageableWidth());
-            assertEquals(driverDefault.getImageableHeight(), layout.getPageFormat().getImageableHeight());
-            assertEquals(driverDefault.getOrientation(), layout.getPageFormat().getOrientation());
+            assertEquals(size.getWidth(), layout.getPageFormat().getWidth());
+            assertEquals(size.getHeight(), layout.getPageFormat().getHeight());
+            assertEquals(0, layout.getPageFormat().getImageableX());
+            assertEquals(0, layout.getPageFormat().getImageableY());
+            assertEquals(size.getWidth(), layout.getPageFormat().getImageableWidth());
+            assertEquals(size.getHeight(), layout.getPageFormat().getImageableHeight());
         }
     }
 
@@ -101,7 +100,7 @@ class PdfPrintLayoutTest {
 
     @Test
     void layoutsDoNotMutateOrShareTheDriverDefault() {
-        double width = driverDefault.getWidth();
+        double width = 595;
         PdfPrintLayout layout = layout(595, 842);
         driverDefault.setOrientation(PageFormat.PORTRAIT);
         PageFormat returned = layout.getPageFormat();
@@ -121,8 +120,8 @@ class PdfPrintLayoutTest {
                 PageFormat format = PdfPrintLayout.forPage(page, driverDefault, mode).getPageFormat();
                 assertEquals(rotation % 180 == 0 ? PageFormat.LANDSCAPE : PageFormat.PORTRAIT,
                         format.getOrientation());
-                assertEquals(612, format.getPaper().getWidth());
-                assertEquals(792, format.getPaper().getHeight());
+                assertEquals(595.3, format.getPaper().getWidth(), 0.01);
+                assertEquals(841.9, format.getPaper().getHeight(), 0.01);
             }
             PageFormat landscapeDefault = (PageFormat) driverDefault.clone();
             landscapeDefault.setOrientation(PageFormat.LANDSCAPE);

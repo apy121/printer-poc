@@ -19,6 +19,42 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class PrintPipelineTest {
     @Test
+    void standardPdfKeepsPageSizeAndArtworkCoordinatesDespiteDriverMargins() throws Exception {
+        RecordingPrinterJob job = new RecordingPrinterJob() {
+            @Override public PageFormat validatePage(PageFormat format) {
+                Paper paper = format.getPaper();
+                paper.setImageableArea(18, 18, paper.getWidth() - 36, paper.getHeight() - 36);
+                format.setPaper(paper);
+                return format;
+            }
+
+            @Override public void print() throws PrinterException {
+                PageFormat format = pages.getPageFormat(0);
+                assertEquals(841.9, format.getWidth(), 0.01);
+                assertEquals(595.3, format.getHeight(), 0.01);
+                BufferedImage canvas = new BufferedImage(900, 650, BufferedImage.TYPE_INT_RGB);
+                Graphics2D graphics = canvas.createGraphics();
+                try {
+                    graphics.setColor(Color.WHITE);
+                    graphics.fillRect(0, 0, 900, 650);
+                    pages.getPrintable(0).print(graphics, format, 0);
+                    // A 40-point square starts 30 points from the PDF's left/bottom edges.
+                    // Driver margins must neither shift it inward nor shrink it.
+                    assertEquals(Color.BLACK.getRGB(), canvas.getRGB(32, 528));
+                    assertEquals(Color.BLACK.getRGB(), canvas.getRGB(68, 563));
+                    assertEquals(Color.WHITE.getRGB(), canvas.getRGB(28, 540));
+                    assertEquals(Color.WHITE.getRGB(), canvas.getRGB(72, 540));
+                } finally {
+                    graphics.dispose();
+                }
+                submitted = true;
+            }
+        };
+        service(job).printPDFToPrinter(pdf(new PDRectangle(841.9f, 595.3f)), "Office");
+        assertTrue(job.submitted);
+    }
+
+    @Test
     void submitsWithoutTrackingHeaders() throws Exception {
         RecordingPrinterJob job = new RecordingPrinterJob();
         PrintController controller = new PrintController(service(job));
@@ -38,6 +74,18 @@ class PrintPipelineTest {
         var response = new PrintController(service(job)).printJob(
                 new PrintRequest(pdf(new PDRectangle(216, 144)), "Office"));
         assertEquals(400, response.getStatusCode().value());
+        assertFalse(job.submitted);
+    }
+
+    @Test
+    void rejectsDriverPaperSubstitutionInsteadOfSilentlyResizingStandardPdf() throws Exception {
+        RecordingPrinterJob job = new RecordingPrinterJob() {
+            @Override public PageFormat validatePage(PageFormat page) { return new PageFormat(); }
+        };
+        var response = new PrintController(service(job)).printJob(
+                new PrintRequest(pdf(new PDRectangle(841.9f, 595.3f)), "Office"));
+        assertEquals(400, response.getStatusCode().value());
+        assertTrue(response.getBody().contains("actual size"));
         assertFalse(job.submitted);
     }
 
@@ -65,7 +113,7 @@ class PrintPipelineTest {
         assertTrue(job.submitted);
         assertEquals(3, job.pages.getNumberOfPages());
         assertEquals(PageFormat.LANDSCAPE, job.pages.getPageFormat(2).getOrientation());
-        assertEquals(612, job.pages.getPageFormat(0).getWidth());
+        assertEquals(PDRectangle.A4.getWidth(), job.pages.getPageFormat(0).getWidth());
         assertEquals(216, job.pages.getPageFormat(1).getWidth());
         assertEquals(144, job.pages.getPageFormat(1).getHeight());
         assertThrows(IndexOutOfBoundsException.class, () -> job.pages.getPageFormat(-1));
@@ -79,8 +127,8 @@ class PrintPipelineTest {
             PrintRequest request = new PrintRequest(pdf(new PDRectangle(216, 144), PDRectangle.A4), "Office");
             request.setPrintMode(mode);
             assertEquals(200, new PrintController(service(job)).printJob(request).getStatusCode().value());
-            assertEquals(mode == PrintMode.STANDARD ? 792 : 216, job.pages.getPageFormat(0).getWidth());
-            assertEquals(mode == PrintMode.STANDARD ? 612 : 216, job.pages.getPageFormat(1).getWidth());
+            assertEquals(216, job.pages.getPageFormat(0).getWidth());
+            assertEquals(mode == PrintMode.STANDARD ? PDRectangle.A4.getWidth() : 216, job.pages.getPageFormat(1).getWidth());
         }
     }
 

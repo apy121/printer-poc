@@ -258,10 +258,10 @@ public class PDFPrintService {
                 // -----------------------------------------------------
                 // 13. Printable
                 // -----------------------------------------------------
-                // DPI zero disables PDFPrintable's intermediate bitmap. Keep the existing
-                // fit-to-printable-area scaling and top-left placement for standard pages.
+                // DPI zero preserves vector printing. Standard pages retain their physical
+                // size and page origin instead of being fitted inside driver margins.
                 PDFPrintable standardPrintable = new PDFPrintable(
-                        document, Scaling.SCALE_TO_FIT, false, 0, false);
+                        document, Scaling.ACTUAL_SIZE, false, 0, false);
                 Printable printable =
                         (Graphics g, PageFormat pf, int page) -> {
 
@@ -297,9 +297,19 @@ public class PDFPrintService {
                             }
 
                             if (!layouts[page].isLabel()) {
-                                Graphics standardGraphics = g.create();
+                                Graphics2D standardGraphics = (Graphics2D) g.create();
                                 try {
-                                    return standardPrintable.print(standardGraphics, pf, page);
+                                    // Keep hardware clipping, but do not add its margins to
+                                    // the margins already present in the source PDF.
+                                    standardGraphics.clip(new java.awt.geom.Rectangle2D.Double(
+                                            pf.getImageableX(), pf.getImageableY(),
+                                            pf.getImageableWidth(), pf.getImageableHeight()));
+                                    PageFormat contentFormat = (PageFormat) pf.clone();
+                                    Paper contentPaper = contentFormat.getPaper();
+                                    contentPaper.setImageableArea(0, 0,
+                                            contentPaper.getWidth(), contentPaper.getHeight());
+                                    contentFormat.setPaper(contentPaper);
+                                    return standardPrintable.print(standardGraphics, contentFormat, page);
                                 } finally {
                                     standardGraphics.dispose();
                                 }

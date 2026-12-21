@@ -40,10 +40,14 @@ final class PdfPrintLayout {
                 || (printMode != PrintMode.STANDARD && Math.abs(width - LABEL_WIDTH) <= SIZE_TOLERANCE
                 && Math.abs(height - LABEL_HEIGHT) <= SIZE_TOLERANCE);
         if (!label) {
-            PageFormat format = (PageFormat) defaultPageFormat.clone();
-            if (width != height) {
-                format.setOrientation(width > height ? PageFormat.LANDSCAPE : PageFormat.PORTRAIT);
-            }
+            boolean landscape = width > height;
+            Paper paper = new Paper();
+            paper.setSize(landscape ? height : width, landscape ? width : height);
+            // Request the entire sheet; validatePage supplies the hardware margins.
+            paper.setImageableArea(0, 0, paper.getWidth(), paper.getHeight());
+            PageFormat format = new PageFormat();
+            format.setPaper(paper);
+            format.setOrientation(landscape ? PageFormat.LANDSCAPE : PageFormat.PORTRAIT);
             return new PdfPrintLayout(format, false);
         }
 
@@ -58,9 +62,11 @@ final class PdfPrintLayout {
 
     PdfPrintLayout validatedBy(PrinterJob job) {
         PageFormat supported = job.validatePage(getPageFormat());
-        if (label && (Math.abs(supported.getWidth() - LABEL_WIDTH) > SIZE_TOLERANCE
-                || Math.abs(supported.getHeight() - LABEL_HEIGHT) > SIZE_TOLERANCE)) {
-            throw new IllegalArgumentException("Selected printer does not support 3 x 2-inch label paper");
+        if (Math.abs(supported.getWidth() - pageFormat.getWidth()) > SIZE_TOLERANCE
+                || Math.abs(supported.getHeight() - pageFormat.getHeight()) > SIZE_TOLERANCE) {
+            throw new IllegalArgumentException(label
+                    ? "Selected printer does not support 3 x 2-inch label paper"
+                    : "Selected printer does not support the PDF page size/orientation at actual size");
         }
         if (supported.getImageableWidth() <= 0 || supported.getImageableHeight() <= 0) {
             throw new IllegalArgumentException("Selected printer has no printable area for this page");
